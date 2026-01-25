@@ -1,0 +1,125 @@
+# StrokeProcessor Docker Compose
+# Development configuration with all dependencies
+
+services:
+  # API Server
+  processing-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+      - LOG_FORMAT=console
+      - ORTHANC_URL=http://orthanc:8042
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=postgresql+asyncpg://processor:processor@postgres:5432/stroke_processor
+      - ENABLED_PLUGINS=placeholder
+      # Firebase credentials (mount as volume in production)
+      # - FIREBASE_CREDENTIALS_PATH=/secrets/firebase-credentials.json
+      # - FIREBASE_PROJECT_ID=your-project-id
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../src:/app/src:ro  # Mount source for development
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Celery Worker
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: celery -A src.worker.celery_app worker -l info -Q processing
+    environment:
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=console
+      - ORTHANC_URL=http://orthanc:8042
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=postgresql+asyncpg://processor:processor@postgres:5432/stroke_processor
+      - ENABLED_PLUGINS=placeholder
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../src:/app/src:ro  # Mount source for development
+    deploy:
+      replicas: 1  # Increase for more processing capacity
+
+  # Redis (message broker and result backend)
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    command: redis-server --appendonly yes
+
+  # PostgreSQL (job tracking and results storage)
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=processor
+      - POSTGRES_PASSWORD=processor
+      - POSTGRES_DB=stroke_processor
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U processor -d stroke_processor"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Orthanc PACS (for local testing)
+  # Comment out if using external Orthanc
+  orthanc:
+    image: orthancteam/orthanc:24.1.2
+    ports:
+      - "8042:8042"
+      - "4242:4242"
+    environment:
+      - ORTHANC__NAME=StrokeProcessor-Test
+      - ORTHANC__AUTHENTICATION_ENABLED=false
+      - ORTHANC__DICOM_WEB__ENABLE=true
+      - ORTHANC__REGISTERED_USERS={}
+    volumes:
+      - orthanc-data:/var/lib/orthanc/db
+
+  # Celery Flower (monitoring dashboard)
+  # Access at http://localhost:5555
+  flower:
+    image: mher/flower:2.0
+    ports:
+      - "5555:5555"
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+    command: celery --broker=redis://redis:6379/0 flower --port=5555
+
+volumes:
+  redis-data:
+  postgres-data:
+  orthanc-data:
+
+networks:
+  default:
+    name: stroke-processor-network
