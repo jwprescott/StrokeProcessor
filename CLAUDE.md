@@ -60,9 +60,9 @@ mypy src                        # Type check
 alembic upgrade head            # Apply migrations
 alembic revision --autogenerate -m "message"  # Create migration
 
-# Docker
-cd docker && docker-compose up -d   # Start all services
-docker-compose logs -f              # View logs
+# Docker (development via devcontainer)
+docker compose -f .devcontainer/docker-compose.yml up -d  # Start dev services
+docker compose logs -f                                     # View logs
 ```
 
 ## PROJECT STRUCTURE
@@ -103,9 +103,10 @@ StrokeProcessor/
 │   ├── unit/                   # Unit tests
 │   ├── integration/            # Integration tests
 │   └── fixtures/               # Test data
-├── docker/
-│   ├── Dockerfile
-│   └── docker-compose.yml
+├── .devcontainer/
+│   ├── devcontainer.json       # VS Code devcontainer config
+│   ├── Dockerfile              # Development container
+│   └── docker-compose.yml      # Development services
 ├── alembic/                    # Database migrations
 │   └── versions/
 └── ai_models/                  # Model files (gitignored)

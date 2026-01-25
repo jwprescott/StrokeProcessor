@@ -1,0 +1,96 @@
+# StrokeProcessor Development Docker Compose
+# Used by VS Code devcontainer
+
+services:
+  # Development container
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ..:/workspaces/StrokeProcessor:cached
+    command: sleep infinity
+    environment:
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+      - LOG_FORMAT=console
+      - ORTHANC_URL=http://orthanc:8042
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=postgresql+asyncpg://processor:processor@postgres:5432/stroke_processor
+      - ENABLED_PLUGINS=placeholder
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  # Redis (message broker and result backend)
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    command: redis-server --appendonly yes
+
+  # PostgreSQL (job tracking and results storage)
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: processor
+      POSTGRES_PASSWORD: processor
+      POSTGRES_DB: stroke_processor
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U processor -d stroke_processor"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Orthanc PACS (for local testing)
+  orthanc:
+    image: orthancteam/orthanc:24.1.2
+    restart: unless-stopped
+    ports:
+      - "8042:8042"
+      - "4242:4242"
+    environment:
+      ORTHANC__NAME: StrokeProcessor-Dev
+      ORTHANC__AUTHENTICATION_ENABLED: "false"
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__DICOM_AET: STROKEPROC
+    volumes:
+      - orthanc-data:/var/lib/orthanc/db
+
+  # Celery Flower (monitoring dashboard)
+  # Access at http://localhost:5555
+  flower:
+    image: mher/flower:2.0
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: celery --broker=redis://redis:6379/0 flower --port=5555
+
+volumes:
+  redis-data:
+  postgres-data:
+  orthanc-data:
+
+networks:
+  default:
+    name: stroke-processor-network
