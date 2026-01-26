@@ -69,8 +69,15 @@ services:
       ORTHANC__AUTHENTICATION_ENABLED: "false"
       ORTHANC__DICOM_WEB__ENABLE: "true"
       ORTHANC__DICOM_AET: STROKEPROC
+      # Stable study detection - triggers OnStableStudy after N seconds of no new instances
+      ORTHANC__STABLE_AGE: "3"
+      # Lua script configuration
+      ORTHANC__LUA_SCRIPTS: '["/scripts/notify_stable_study.lua"]'
+      # Webhook target URL (app service on internal docker network)
+      STUDY_WEBHOOK_URL: "http://app:8000/api/v1/webhooks/orthanc/stable-study"
     volumes:
       - orthanc-data:/var/lib/orthanc/db
+      - ../scripts/orthanc:/scripts:ro
 
   # Celery Flower (monitoring dashboard)
   # Access at http://localhost:5555

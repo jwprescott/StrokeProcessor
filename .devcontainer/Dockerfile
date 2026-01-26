@@ -8,6 +8,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 # Install system dependencies for the project
 RUN apt-get update && apt-get install -y \
     libpq-dev \
+    dcmtk \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Claude Code CLI globally

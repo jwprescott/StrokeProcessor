@@ -143,3 +143,7 @@ ai_models/*.h5
 *.key
 credentials.json
 firebase-adminsdk*.json
+
+# Test DICOM data (never commit PHI)
+test_data/dicom/
+*.dcm
